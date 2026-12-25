@@ -1,12 +1,15 @@
+from __future__ import annotations
+
 import os
 import sys
 import zipfile
 from collections import defaultdict
-from typing import Dict, Set
+from typing import TYPE_CHECKING, Dict, Set
 import subprocess
 
-import pandas as pd
-from pandas.errors import EmptyDataError
+# pandas costs about 30 MB per process, so only the functions that read a table import it.
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 def read_attrs_to_list_of_dicts(filepath, sep='\t'):
@@ -20,6 +23,8 @@ def read_attrs_to_list_of_dicts(filepath, sep='\t'):
 
 
 def read_attrs(filepath, sep='\t') -> pd.DataFrame:
+    import pandas as pd
+
     fname = filepath.split('/')[-1]
     df = None
     if fname.endswith('.zip'):
@@ -34,6 +39,8 @@ def read_attrs(filepath, sep='\t') -> pd.DataFrame:
 
 
 def read_csv_attrs(filepath, sep='\t', zip_format=True):
+    import pandas as pd
+
     if zip_format:
         fnamezip = filepath.split('/')[-1]
         fn = fnamezip[:fnamezip.rfind('.zip')]
@@ -357,6 +364,8 @@ def read_attrs_generic(attrfilepath):
     if not os.path.exists(attrfilepath):
         return [], []
         # raise Exception('Cannot find attribute file')
+
+    from pandas.errors import EmptyDataError
 
     # TODO Autodetect csv separator based on first line characters.
     separator = autodetect_csv_separator(attrfilepath)

@@ -12,6 +12,7 @@ Example how to use this to parse and handle model files with this tool.
 from __future__ import annotations
 
 import codecs
+from collections import deque
 from collections.abc import Sequence
 import io
 import os
@@ -875,25 +876,23 @@ class SGraph:
                 if self.currentElement is None:
                     raise Exception('Current element is None')
 
-                # HACK: This is probably not the best way to handle this
-                to = SElement(None, i)
-                to.addAttribute("translate", "1")
-                ea = SElementAssociation(self.currentElement, to, t or '')
+                # The referred element may not exist yet, so the association holds its id until
+                # translateReferences.
+                ea = SElementAssociation(self.currentElement, i, t or '')  # type: ignore
                 self.currentElementOutgoingDeps.append(ea)
 
             def translateReferences(self):
-                stack = [self.rootNode]
+                stack = deque([self.rootNode])
                 while stack:
-                    elem = stack.pop(0)
+                    elem = stack.popleft()
                     for association in elem.outgoing:
-                        if association.toElement.attrs.get("translate") == "1":
-                            element_id = association.toElement.name
-                            if element_id in self.id_to_elem_map:
-                                association.toElement = self.id_to_elem_map[element_id]
-                                association.toElement.incoming.append(association)
-                            else:
-                                sys.stderr.write(f'Error: unknown id {element_id} n={elem.name}\n')
-                                raise Exception(f'Error: unknown id in input data: {element_id}')
+                        element_id = association.toElement
+                        if element_id in self.id_to_elem_map:
+                            association.toElement = self.id_to_elem_map[element_id]
+                            association.toElement.incoming.append(association)
+                        else:
+                            sys.stderr.write(f'Error: unknown id {element_id} n={elem.name}\n')
+                            raise Exception(f'Error: unknown id in input data: {element_id}')
 
                     for child in elem.children:
                         stack.append(child)

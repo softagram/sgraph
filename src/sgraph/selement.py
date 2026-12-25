@@ -21,8 +21,9 @@ class SElement:
     incoming: list["SElementAssociation"]
     attrs: dict[str, str | int | list[str]]
     human_readable_name: str
-    # Index for O(1) duplicate association lookup: (id(fromElement), deptype) -> assoc
-    _incoming_index: dict[tuple[int, str], "SElementAssociation"]
+    # Index for O(1) duplicate association lookup: (id(fromElement), deptype) -> assoc.
+    # None until the first association is registered: most elements never get one.
+    _incoming_index: dict[tuple[int, str], "SElementAssociation"] | None
 
     def __init__(self, parent: Optional['SElement'], name: str):
         """Create an element and **immediately** attach it under *parent*.
@@ -79,7 +80,7 @@ class SElement:
         self.childrenDict = {}
         self.outgoing = []
         self.incoming = []
-        self._incoming_index = {}
+        self._incoming_index = None
         self.attrs = {}
         # self.num = '0'
 

@@ -128,7 +128,7 @@ def _make_copy(src: SElement, parent: Optional[SElement]) -> SElement:
     copy.childrenDict = {}
     copy.outgoing = []
     copy.incoming = []
-    copy._incoming_index = {}
+    copy._incoming_index = None
     copy.attrs = dict(src.attrs)
     copy.human_readable_name = src.human_readable_name
     return copy
@@ -502,7 +502,7 @@ def _eval_dep_search(expr: DepSearchExpr, model: SGraph, total: SGraph) -> SGrap
         from_copy = get_copy(assoc.fromElement)
         to_copy = get_copy(assoc.toElement)
         key = (id(from_copy), assoc.deptype)
-        if key not in to_copy._incoming_index:
+        if not to_copy._incoming_index or key not in to_copy._incoming_index:
             new_assoc = SElementAssociation(from_copy, to_copy, assoc.deptype, dict(assoc.attrs))
             new_assoc.initElems()
 

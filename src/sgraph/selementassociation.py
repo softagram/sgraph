@@ -60,7 +60,8 @@ class SElementAssociation:
             created (true if new was created, false otherwise)"""
         # O(1) lookup using the index
         key = (id(from_element), dependency_type)
-        existing = to_element._incoming_index.get(key)
+        index = to_element._incoming_index
+        existing = index.get(key) if index else None
 
         if existing is not None:
             # Combine attributes to the existing association
@@ -154,6 +155,8 @@ class SElementAssociation:
         self.toElement.incoming.append(self)
         # Maintain index for O(1) duplicate lookup
         key = (id(self.fromElement), self.deptype)
+        if self.toElement._incoming_index is None:
+            self.toElement._incoming_index = {}
         self.toElement._incoming_index[key] = self
 
     def remove(self):
@@ -161,7 +164,8 @@ class SElementAssociation:
         self.toElement.incoming.remove(self)
         # Maintain index for O(1) duplicate lookup
         key = (id(self.fromElement), self.deptype)
-        self.toElement._incoming_index.pop(key, None)
+        if self.toElement._incoming_index:
+            self.toElement._incoming_index.pop(key, None)
 
     def addAttribute(self, attr_name: str, attr_val: str | int | list[str]):
         self.attrs[attr_name] = attr_val

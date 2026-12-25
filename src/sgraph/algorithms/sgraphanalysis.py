@@ -1,6 +1,8 @@
 # Perform analysis on the graph itself
 from __future__ import annotations
 
+from collections import deque
+
 from sgraph import SElement, SElementAssociation, SGraph
 
 
@@ -15,9 +17,9 @@ class SGraphAnalysis:
 
         # Avoid creating duplicate associations with help of their identity key
         existing_keys = set()
-        stack = [model.rootNode]
+        stack = deque([model.rootNode])
         while stack:
-            elem = stack.pop(0)
+            elem = stack.popleft()
             for assoc in elem.outgoing:
                 existing_keys.add(assoc._identity_key())
             stack.extend(elem.children)
@@ -26,11 +28,11 @@ class SGraphAnalysis:
 
         def getOverwrittenMembers(memberF: SElement, elemC: SElement):
 
-            superclasses = [elemC]
+            superclasses = deque([elemC])
             handled: set[SElement] = set()
             overwritten: list[SElement] = []
             while len(superclasses) > 0:
-                superclass = superclasses.pop(0)
+                superclass = superclasses.popleft()
                 handled.add(superclass)
                 for association in superclass.incoming:
                     if association.deptype == 'inherits' or association.deptype == 'implements':
@@ -79,9 +81,9 @@ class SGraphAnalysis:
                                     if key not in existing_keys:
                                         new_deps[key] = dynamic_call
 
-        stack = [model.rootNode]
+        stack = deque([model.rootNode])
         while stack:
-            elem = stack.pop(0)
+            elem = stack.popleft()
             findAndCopyAsDynamicDeps(elem)
             stack.extend(elem.children)
 
