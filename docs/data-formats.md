@@ -97,6 +97,16 @@ api = ModelApi(filepath='model.xml')
 elements = api.getAllElements()
 ```
 
+#### Element ids
+
+The id (`i`) of an element is a number derived from its path. Writing the same model again gives the
+same file, and adding an element does not change the ids of the others, so models can be kept in
+version control with readable diffs. In rare cases two paths give the same number. One of the two
+elements then gets another id, which can change if the other element is removed.
+
+Ids are unique within a file and fit in a signed 32-bit integer. They are not consecutive. To refer
+to an element from outside the file, use its path.
+
 ## Deps Format
 
 The Deps format is a simple, line-based text format perfect for scripting and quick analysis.

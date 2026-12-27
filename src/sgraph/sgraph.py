@@ -14,6 +14,7 @@ from __future__ import annotations
 import codecs
 from collections import deque
 from collections.abc import Sequence
+import hashlib
 import io
 import os
 import re
@@ -29,6 +30,54 @@ from xml.sax.xmlreader import AttributesImpl
 from .selement import SElement
 from .selementassociation import SElementAssociation
 from .sgraph_utils import ParsingIntentionallyAborted, add_ea, find_assocs_between
+
+
+def _hash_id(path: str, attempt: int) -> int:
+    """Hash *path* to an id. Other readers of the format store ids as signed 32-bit integers."""
+    text = f'{path}\0{attempt}' if attempt else path
+    digest = hashlib.sha256(text.encode('utf-8', 'replace')).digest()
+    return int.from_bytes(digest[:4], 'big') & 0x7FFFFFFF
+
+
+def _assign_element_ids(root: SElement) -> dict[SElement, str]:
+    """Give a unique id to each element that is the target of an association.
+
+    Ids depend on the element paths only, not on the traversal order. When paths hash to the same
+    id, the first path in alphabetical order keeps it. The others get a new id only after all
+    elements have had their first choice, so a collision does not take the id of a third element.
+    """
+    targets: dict[SElement, None] = {}
+    stack = [root]
+    while stack:
+        elem = stack.pop()
+        if elem.incoming:
+            targets[elem] = None
+        # Not a set: SElement hashes by memory address, so its order varies between runs.
+        for association in elem.outgoing:
+            targets[association.toElement] = None
+        stack.extend(reversed(elem.children))
+
+    owners: dict[int, tuple[str, SElement]] = {}
+    collided: list[tuple[str, SElement]] = []
+    for elem in targets:
+        path = elem.getPath()
+        num = _hash_id(path, 0)
+        owner = owners.get(num)
+        if owner is None:
+            owners[num] = (path, elem)
+        elif path < owner[0]:
+            owners[num] = (path, elem)
+            collided.append(owner)
+        else:
+            collided.append((path, elem))
+
+    for path, elem in sorted(collided, key=lambda item: item[0]):
+        attempt = 1
+        while (num := _hash_id(path, attempt)) in owners:
+            attempt += 1
+        owners[num] = (path, elem)
+
+    return {elem: str(num) for num, (_, elem) in owners.items()}
 
 
 def _bounded_descendant_count(root: SElement, limit: int) -> tuple[int, bool]:
@@ -163,34 +212,21 @@ class SGraph:
     _XML_INVALID_CONTROL_RE = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f]')
 
     def to_xml(self, fname: str | None, stdout: bool = True) -> str | None:
+        """Write the model as XML. Equal graphs give equal output.
+
+        The element ids are derived from the element paths, so adding or removing an element does
+        not change the ids of the others. This keeps diffs small for models that are kept in
+        version control.
+
+        Args:
+            fname: Output file, or ``None`` to write to stdout or return a string.
+            stdout: With ``fname=None``, write to stdout instead of returning a string.
+
+        Returns:
+            The XML when ``fname`` is ``None`` and ``stdout`` is ``False``, otherwise ``None``.
+        """
         rootNode = self.rootNode
-        counter = Counter()
-        elem_to_num: dict[SElement, str] = {}
-        num_to_elem: dict[str, SElement] = {}
-
-        # class RecLevel():
-        #    def __init__(self):
-
-        def add_number(n: SElement, the_counter: Counter):
-            if len(n.incoming) > 0:
-                if n not in elem_to_num:
-                    num = str(the_counter.now())
-
-                    elem_to_num[n] = num
-                    num_to_elem[num] = n
-
-            for child in n.children:
-                add_number(child, the_counter)
-
-            toElems = set([x.toElement for x in n.outgoing])
-
-            for o in toElems:
-                if o not in elem_to_num:
-                    num = str(counter.now())
-                    elem_to_num[o] = num
-                    num_to_elem[num] = o
-
-        add_number(rootNode, counter)
+        elem_to_num = _assign_element_ids(rootNode)
 
         if fname is not None:
             f = codecs.open(fname, 'w', encoding='utf-8')
@@ -1270,12 +1306,3 @@ class SGraph:
             for child in new_elem.children:
                 new_stack.append(child)
         return result
-
-
-class Counter:
-    def __init__(self):
-        self.i = 1
-
-    def now(self):
-        self.i += 1
-        return self.i
