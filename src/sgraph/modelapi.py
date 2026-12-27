@@ -5,7 +5,7 @@ import functools
 from typing import Callable, Sequence
 
 from sgraph import SElement, SElementAssociation, SGraph
-from sgraph.definitions import FilterAssocations, HaveAttributes
+from sgraph.definitions import FilterAssociations, FilterAssocations, HaveAttributes  # noqa: F401
 
 
 class ModelApi:
@@ -186,8 +186,8 @@ class ModelApi:
     def filter_model(
         source_elem: SElement,
         source_graph: SGraph,
-        filter_outgoing: FilterAssocations = FilterAssocations.Direct,
-        filter_incoming: FilterAssocations = FilterAssocations.Direct,
+        filter_outgoing: FilterAssociations = FilterAssociations.Direct,
+        filter_incoming: FilterAssociations = FilterAssociations.Direct,
         have_attributes: HaveAttributes = HaveAttributes.IncludeCopy,
     ):
         """
@@ -241,13 +241,13 @@ class ModelApi:
             the_elem: SElement,
             ea: SElementAssociation,
             related_elem: SElement,
-            filter_setting: FilterAssocations,
+            filter_setting: FilterAssociations,
             is_outgoing: bool,
             assoc_stack: list[SElement],
         ):
             descendant_of_src = is_descendant_of_source_elem(related_elem)
 
-            if not descendant_of_src and filter_setting == FilterAssocations.Ignore:
+            if not descendant_of_src and filter_setting == FilterAssociations.Ignore:
                 return
 
             new_or_existing_referred_elem, this_new = create_assoc(related_elem, the_elem,
@@ -257,12 +257,12 @@ class ModelApi:
                 # No need to create descendants since those will be anyway created later as part of
                 # the main iteration.
                 return
-            elif filter_setting == FilterAssocations.Direct:
+            elif filter_setting == FilterAssociations.Direct:
                 if this_new:
                     # Avoid creating descendants multiple times.
                     ModelApi.create_descendants(related_elem, new_or_existing_referred_elem, have_attributes)
 
-            elif filter_setting == FilterAssocations.DirectAndIndirect:
+            elif filter_setting == FilterAssociations.DirectAndIndirect:
                 # Get all indirectly and directly used elements into the subgraph, including
                 # their descendant elements.
                 if related_elem not in handled:
