@@ -97,17 +97,15 @@ api = ModelApi(filepath='model.xml')
 elements = api.getAllElements()
 ```
 
-#### Models in version control
+#### Element ids
 
-Element ids (`i`) are sequential numbers by default, so adding one element renumbers the elements
-after it and the diff covers most of the file. With `stable_ids=True` the id is a hash of the
-element path, and only the lines that really changed differ:
+The id (`i`) of an element is a number derived from its path. Writing the same model again gives the
+same file, and adding an element does not change the ids of the others, so models can be kept in
+version control with readable diffs. In rare cases two paths give the same number. One of the two
+elements then gets another id, which can change if the other element is removed.
 
-```python
-model.to_xml('output.xml', stable_ids=True)
-```
-
-Such ids are not numeric. sgraph reads both kinds, but check other consumers of the file first.
+Ids are unique within a file and fit in a signed 32-bit integer. They are not consecutive. To refer
+to an element from outside the file, use its path.
 
 ## Deps Format
 
