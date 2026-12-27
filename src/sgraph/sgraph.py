@@ -14,6 +14,7 @@ from __future__ import annotations
 import codecs
 from collections import deque
 from collections.abc import Sequence
+import hashlib
 import io
 import os
 import re
@@ -162,7 +163,20 @@ class SGraph:
     # are allowed and handled explicitly during escaping.
     _XML_INVALID_CONTROL_RE = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f]')
 
-    def to_xml(self, fname: str | None, stdout: bool = True) -> str | None:
+    def to_xml(self, fname: str | None, stdout: bool = True, stable_ids: bool = False) -> str | None:
+        """Write the model as XML. Equal graphs give equal output.
+
+        Args:
+            fname: Output file, or ``None`` to write to stdout or return a string.
+            stdout: With ``fname=None``, write to stdout instead of returning a string.
+            stable_ids: By default elements get sequential numbers as ids, so adding one
+                element renumbers all elements after it. With ``True`` the id is a hash of the
+                element path instead, so ids do not depend on other elements. Use it for models
+                that are kept in version control. Such ids are not numeric.
+
+        Returns:
+            The XML when ``fname`` is ``None`` and ``stdout`` is ``False``, otherwise ``None``.
+        """
         rootNode = self.rootNode
         counter = Counter()
         elem_to_num: dict[SElement, str] = {}
@@ -171,26 +185,38 @@ class SGraph:
         # class RecLevel():
         #    def __init__(self):
 
-        def add_number(n: SElement, the_counter: Counter):
-            if len(n.incoming) > 0:
-                if n not in elem_to_num:
-                    num = str(the_counter.now())
+        def new_id(n: SElement) -> str:
+            if not stable_ids:
+                return str(counter.now())
+            digest = hashlib.sha256(n.getPath().encode('utf-8', 'replace')).hexdigest()[:12]
+            # Equal ids need equal paths (possible when elem.name is assigned directly) or a
+            # hash collision.
+            candidate = digest
+            suffix = 2
+            while candidate in num_to_elem:
+                candidate = f'{digest}-{suffix}'
+                suffix += 1
+            return candidate
 
-                    elem_to_num[n] = num
-                    num_to_elem[num] = n
+        def assign_id(n: SElement):
+            if n not in elem_to_num:
+                num = new_id(n)
+                elem_to_num[n] = num
+                num_to_elem[num] = n
+
+        def add_number(n: SElement):
+            if len(n.incoming) > 0:
+                assign_id(n)
 
             for child in n.children:
-                add_number(child, the_counter)
+                add_number(child)
 
-            toElems = set([x.toElement for x in n.outgoing])
+            # Do not collect the targets into a set: SElement hashes by memory address, so the
+            # iteration order, and with it the ids, would vary between runs.
+            for association in n.outgoing:
+                assign_id(association.toElement)
 
-            for o in toElems:
-                if o not in elem_to_num:
-                    num = str(counter.now())
-                    elem_to_num[o] = num
-                    num_to_elem[num] = o
-
-        add_number(rootNode, counter)
+        add_number(rootNode)
 
         if fname is not None:
             f = codecs.open(fname, 'w', encoding='utf-8')

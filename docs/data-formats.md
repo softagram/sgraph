@@ -97,6 +97,18 @@ api = ModelApi(filepath='model.xml')
 elements = api.getAllElements()
 ```
 
+#### Models in version control
+
+Element ids (`i`) are sequential numbers by default, so adding one element renumbers the elements
+after it and the diff covers most of the file. With `stable_ids=True` the id is a hash of the
+element path, and only the lines that really changed differ:
+
+```python
+model.to_xml('output.xml', stable_ids=True)
+```
+
+Such ids are not numeric. sgraph reads both kinds, but check other consumers of the file first.
+
 ## Deps Format
 
 The Deps format is a simple, line-based text format perfect for scripting and quick analysis.
