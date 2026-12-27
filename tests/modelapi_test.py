@@ -90,6 +90,40 @@ def test_filter_model_with_indirect():
     assert 'testvalue2' == elem.attrs['test_attribute2']
 
 
+def test_filter_model_visits_a_shared_dependency_once():
+    from sgraph import SElementAssociation, SGraph
+
+    class CountedOutgoing(list):
+        visits = 0
+
+        def __iter__(self):
+            self.visits += 1
+            return super().__iter__()
+
+    model = SGraph()
+    root = model.createOrGetElementFromPath('/root')
+    a = model.createOrGetElementFromPath('/root/a')
+    b = model.createOrGetElementFromPath('/root/b')
+    package = model.createOrGetElementFromPath('/package')
+    shared = model.createOrGetElementFromPath('/package/shared')
+
+    # The shared element is reached through two dependencies and as a child.
+    SElementAssociation(a, package, 'use').initElems()
+    SElementAssociation(a, shared, 'use').initElems()
+    SElementAssociation(b, shared, 'use').initElems()
+    SElementAssociation(shared, root, 'use').initElems()
+    shared.outgoing = CountedOutgoing(shared.outgoing)
+
+    result = ModelApi.filter_model(root, model,
+                                   filter_outgoing=FilterAssocations.DirectAndIndirect,
+                                   filter_incoming=FilterAssocations.Ignore)
+
+    assert shared.outgoing.visits == 1
+    copied = result.findElementFromPath('/package/shared')
+    assert [edge.getFromPath() for edge in copied.incoming] == ['/root/a', '/root/b']
+    assert [edge.getToPath() for edge in copied.outgoing] == ['/root']
+
+
 def test_filter_model_with_indirect_incoming():
     model, model_api = get_model_and_model_api(MODELFILE)
     used_indirectly_element = model.createOrGetElementFromPath(

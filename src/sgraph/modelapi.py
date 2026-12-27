@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import functools
+from collections import deque
 from typing import Callable, Sequence
 
 from sgraph import SElement, SElementAssociation, SGraph
@@ -215,7 +216,14 @@ class ModelApi:
         """
         sub_graph = SGraph()
         _elem, _is_new = sub_graph.create_or_get_element(source_elem)
-        stack = [source_elem]
+        queue = deque([source_elem])
+        seen = {source_elem}
+
+        def enqueue(element: SElement):
+            # Dependencies and children can reach the same element before its first visit.
+            if element not in seen:
+                seen.add(element)
+                queue.append(element)
 
         def is_descendant_of_source_elem(element: SElement):
             ancestor = element
@@ -243,7 +251,6 @@ class ModelApi:
             related_elem: SElement,
             filter_setting: FilterAssocations,
             is_outgoing: bool,
-            assoc_stack: list[SElement],
         ):
             descendant_of_src = is_descendant_of_source_elem(related_elem)
 
@@ -265,25 +272,22 @@ class ModelApi:
             elif filter_setting == FilterAssocations.DirectAndIndirect:
                 # Get all indirectly and directly used elements into the subgraph, including
                 # their descendant elements.
-                if related_elem not in handled:
-                    assoc_stack.append(related_elem)
+                enqueue(related_elem)
 
-        handled: set[SElement] = set()
-        # Traverse related elements from the source_graph using stack
-        while stack:
-            elem = stack.pop(0)
-            handled.add(elem)
+        while queue:
+            elem = queue.popleft()
 
             the_elem, _is_new = sub_graph.create_or_get_element(elem)
             for association in elem.outgoing:
                 handle_assocation(the_elem, association, association.toElement, filter_outgoing,
-                                  True, stack)
+                                  True)
 
             for association in elem.incoming:
                 handle_assocation(the_elem, association, association.fromElement, filter_incoming,
-                                  False, stack)
+                                  False)
 
-            stack.extend(elem.children)
+            for child in elem.children:
+                enqueue(child)
 
         # Now that elements have been created, copy attribute data from the whole graph, via
         # traversal using two stacks. Earlier phases did not grab attributes on purpose, to make things
