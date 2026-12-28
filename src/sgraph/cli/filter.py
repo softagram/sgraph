@@ -5,7 +5,7 @@ import zipfile
 import io
 
 
-from sgraph.modelapi import ModelApi, FilterAssocations, HaveAttributes
+from sgraph.modelapi import ModelApi, FilterAssociations, HaveAttributes
 from sgraph import SGraph, SElement, SElementAssociation
 from typing import Optional
 
@@ -56,11 +56,11 @@ def filter_model(graph: SGraph, query: str, direction: str, deps_level: int, det
 
     elif deps_level == 2:
         if direction == 'outbound':
-            new_graph = ModelApi.filter_model(new_graph.rootNode, new_graph, FilterAssocations.Direct, FilterAssocations.Ignore, HaveAttributes.IncludeCopy)
+            new_graph = ModelApi.filter_model(new_graph.rootNode, new_graph, FilterAssociations.Direct, FilterAssociations.Ignore, HaveAttributes.IncludeCopy)
         elif direction == 'inbound':
-            new_graph = ModelApi.filter_model(new_graph.rootNode, new_graph, FilterAssocations.Ignore, FilterAssocations.Direct, HaveAttributes.IncludeCopy)
+            new_graph = ModelApi.filter_model(new_graph.rootNode, new_graph, FilterAssociations.Ignore, FilterAssociations.Direct, HaveAttributes.IncludeCopy)
         elif direction == 'both':
-            new_graph = ModelApi.filter_model(new_graph.rootNode, new_graph, FilterAssocations.Direct, FilterAssocations.Direct, HaveAttributes.IncludeCopy)
+            new_graph = ModelApi.filter_model(new_graph.rootNode, new_graph, FilterAssociations.Direct, FilterAssociations.Direct, HaveAttributes.IncludeCopy)
         elif direction == 'undirected':
             raise Exception('Undirected dependencies are not supported for deps_level 2')
         elif direction == 'none':
@@ -69,11 +69,11 @@ def filter_model(graph: SGraph, query: str, direction: str, deps_level: int, det
             raise ValueError(f"Invalid direction: {direction}")
     elif deps_level >= 3:
         if direction == 'outbound':
-            new_graph = ModelApi.filter_model(new_graph.rootNode, new_graph, FilterAssocations.DirectAndIndirect, FilterAssocations.Ignore, HaveAttributes.IncludeCopy)
+            new_graph = ModelApi.filter_model(new_graph.rootNode, new_graph, FilterAssociations.DirectAndIndirect, FilterAssociations.Ignore, HaveAttributes.IncludeCopy)
         elif direction == 'inbound':
-            new_graph = ModelApi.filter_model(new_graph.rootNode, new_graph, FilterAssocations.Ignore, FilterAssocations.DirectAndIndirect, HaveAttributes.IncludeCopy)
+            new_graph = ModelApi.filter_model(new_graph.rootNode, new_graph, FilterAssociations.Ignore, FilterAssociations.DirectAndIndirect, HaveAttributes.IncludeCopy)
         elif direction == 'both':
-            new_graph = ModelApi.filter_model(new_graph.rootNode, new_graph, FilterAssocations.DirectAndIndirect, FilterAssocations.DirectAndIndirect, HaveAttributes.IncludeCopy)
+            new_graph = ModelApi.filter_model(new_graph.rootNode, new_graph, FilterAssociations.DirectAndIndirect, FilterAssociations.DirectAndIndirect, HaveAttributes.IncludeCopy)
         elif direction == 'undirected':
             raise Exception('Undirected dependencies not implemented yet.')
         elif direction == 'none':
