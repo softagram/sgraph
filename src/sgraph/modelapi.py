@@ -216,6 +216,7 @@ class ModelApi:
         sub_graph = SGraph()
         _elem, _is_new = sub_graph.create_or_get_element(source_elem)
         stack = [source_elem]
+        queued: set[SElement] = {source_elem}
 
         def is_descendant_of_source_elem(element: SElement):
             ancestor = element
@@ -265,13 +266,16 @@ class ModelApi:
             elif filter_setting == FilterAssocations.DirectAndIndirect:
                 # Get all indirectly and directly used elements into the subgraph, including
                 # their descendant elements.
-                if related_elem not in handled:
+                if related_elem not in handled and related_elem not in queued:
+                    queued.add(related_elem)
                     assoc_stack.append(related_elem)
 
         handled: set[SElement] = set()
         # Traverse related elements from the source_graph using stack
         while stack:
             elem = stack.pop(0)
+            if elem in handled:
+                continue
             handled.add(elem)
 
             the_elem, _is_new = sub_graph.create_or_get_element(elem)
@@ -283,7 +287,10 @@ class ModelApi:
                 handle_assocation(the_elem, association, association.fromElement, filter_incoming,
                                   False, stack)
 
-            stack.extend(elem.children)
+            for child in elem.children:
+                if child not in handled and child not in queued:
+                    queued.add(child)
+                    stack.append(child)
 
         # Now that elements have been created, copy attribute data from the whole graph, via
         # traversal using two stacks. Earlier phases did not grab attributes on purpose, to make things
