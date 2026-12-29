@@ -2,7 +2,7 @@ from sgraph import ModelApi
 from sgraph.loader import ModelLoader
 import os
 
-from sgraph.modelapi import FilterAssocations, HaveAttributes
+from sgraph.modelapi import FilterAssociations, HaveAttributes
 
 MODEL_PATH = '/nginx/src/core/'
 MODELFILE = 'modelfile.xml'
@@ -14,6 +14,14 @@ def get_model_and_model_api(file_name: str):
     modelLoader = ModelLoader()
     model = modelLoader.load_model(filename)
     return model, ModelApi(model=model)
+
+
+def test_filter_associations_legacy_aliases():
+    from sgraph import definitions, modelapi
+
+    assert definitions.FilterAssociations is FilterAssociations
+    assert definitions.FilterAssocations is FilterAssociations
+    assert modelapi.FilterAssocations is FilterAssociations
 
 
 def test_filter_model():
@@ -50,8 +58,8 @@ def test_filter_model_keeps_children_of_outgoing_dependency():
 def test_filter_model_with_ignore_param():
     model, model_api = get_model_and_model_api(MODELFILE)
     elem1 = model.createOrGetElementFromPath('/nginx')
-    subgraph1 = model_api.filter_model(elem1, model, filter_outgoing=FilterAssocations.Ignore,
-                                       filter_incoming=FilterAssocations.Ignore)
+    subgraph1 = model_api.filter_model(elem1, model, filter_outgoing=FilterAssociations.Ignore,
+                                       filter_incoming=FilterAssociations.Ignore)
     assert ['nginx'] == sorted([x.name for x in subgraph1.rootNode.children])
 
 
@@ -59,8 +67,8 @@ def test_filter_model_direct():
     model, model_api = get_model_and_model_api(MODELFILE)
     nginxc_element = model.createOrGetElementFromPath(f'{MODEL_PATH}nginx.c')
     subgraph = model_api.filter_model(nginxc_element, model,
-                                      filter_incoming=FilterAssocations.Direct,
-                                      filter_outgoing=FilterAssocations.Direct)
+                                      filter_incoming=FilterAssociations.Direct,
+                                      filter_outgoing=FilterAssociations.Direct)
     nginxh_element = subgraph.createOrGetElementFromPath(f'{MODEL_PATH}nginx.h')
     assert 1 == len(nginxh_element.children)
     assert 'testname' == nginxh_element.children[0].name
@@ -71,8 +79,8 @@ def test_filter_model_with_indirect():
     model, model_api = get_model_and_model_api(MODELFILE)
     elem1 = model.createOrGetElementFromPath('/nginx')
     subgraph1 = model_api.filter_model(elem1, model,
-                                       filter_outgoing=FilterAssocations.DirectAndIndirect,
-                                       filter_incoming=FilterAssocations.DirectAndIndirect)
+                                       filter_outgoing=FilterAssociations.DirectAndIndirect,
+                                       filter_incoming=FilterAssociations.DirectAndIndirect)
     assert [
                'directory-that-depends-on-nginx.c', 'nginx', 'used-directly-from-nginx',
                'used-indirectly-from-nginx'
@@ -96,8 +104,8 @@ def test_filter_model_with_indirect_incoming():
         '/used-indirectly-from-nginx/src/used-indirectly-from-nginx.c')
     subgraph = model_api.filter_model(
         used_indirectly_element, model,
-        filter_outgoing=FilterAssocations.Ignore,
-        filter_incoming=FilterAssocations.DirectAndIndirect)
+        filter_outgoing=FilterAssociations.Ignore,
+        filter_incoming=FilterAssociations.DirectAndIndirect)
     # Subgraph root should have all children but foo
     # (no dependencies reach foo)
     assert len(subgraph.rootNode.children) == 4, \
@@ -110,8 +118,8 @@ def test_filter_model_with_indirect_outcoming_incoming():
         '/foo/bar')
     subgraph = model_api.filter_model(
         used_indirectly_element, model,
-        filter_outgoing=FilterAssocations.DirectAndIndirect,
-        filter_incoming=FilterAssocations.DirectAndIndirect)
+        filter_outgoing=FilterAssociations.DirectAndIndirect,
+        filter_incoming=FilterAssociations.DirectAndIndirect)
 
     # Subgraph should have other-1 as the only child of other (not other-2)
     other = subgraph.rootNode.children[1]
@@ -126,8 +134,8 @@ def test_filter_model_with_attributes():
         '/used-indirectly-from-nginx/src/used-indirectly-from-nginx.c')
     subgraph_no_attrs = model_api.filter_model(
         used_indirectly_element, model,
-        filter_outgoing=FilterAssocations.Ignore,
-        filter_incoming=FilterAssocations.DirectAndIndirect,
+        filter_outgoing=FilterAssociations.Ignore,
+        filter_incoming=FilterAssociations.DirectAndIndirect,
         have_attributes=HaveAttributes.Ignore)
 
     stack = [subgraph_no_attrs.rootNode]
@@ -145,8 +153,8 @@ def test_filter_model_with_attributes_copy():
 
     subgraph_attrs_copy = model_api.filter_model(
         used_indirectly_element, original_model,
-        filter_outgoing=FilterAssocations.Ignore,
-        filter_incoming=FilterAssocations.DirectAndIndirect,
+        filter_outgoing=FilterAssociations.Ignore,
+        filter_incoming=FilterAssociations.DirectAndIndirect,
         have_attributes=HaveAttributes.IncludeCopy)
 
     attributes = set()
@@ -173,8 +181,8 @@ def test_filter_model_with_attributes_ref():
 
     m2 = model_api.filter_model(
         used_indirectly_element, original_model,
-        filter_outgoing=FilterAssocations.Ignore,
-        filter_incoming=FilterAssocations.DirectAndIndirect,
+        filter_outgoing=FilterAssociations.Ignore,
+        filter_incoming=FilterAssociations.DirectAndIndirect,
         have_attributes=HaveAttributes.IncludeReference)
 
     original_model.createOrGetElementFromPath(e).attrs['test_attribute1'] = 'testvalue1'
@@ -221,8 +229,8 @@ def test_filter_model_no_duplicate_associations():
     # Filter with DirectAndIndirect to traverse through multiple paths
     subgraph = model_api.filter_model(
         root_elem, model,
-        filter_outgoing=FilterAssocations.DirectAndIndirect,
-        filter_incoming=FilterAssocations.Ignore)
+        filter_outgoing=FilterAssociations.DirectAndIndirect,
+        filter_incoming=FilterAssociations.Ignore)
 
     # Find the external element in the subgraph
     external_in_subgraph = subgraph.findElementFromPath('/external/lib')
