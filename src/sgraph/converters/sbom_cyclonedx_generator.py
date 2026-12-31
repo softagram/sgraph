@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 import json
 import sys
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from urllib.parse import quote, urlsplit, urlunsplit
 
 from sgraph import SGraph, SElement
@@ -1119,6 +1119,10 @@ def merge_component_evidence(surviving, duplicate):
 
     _keep_the_shorter_depth(surviving, duplicate)
 
+    # A runtime path through either spelling (or either inlined repository) is enough.
+    if duplicate.get('scope') == 'required':
+        surviving['scope'] = 'required'
+
     # A repair provenance describes how THIS row's identity was derived. If any merged element
     # published the identity without being repaired, the row would be claiming a derivation that
     # is not the only account of it, so the claim is retracted rather than qualified.
@@ -1195,7 +1199,12 @@ def finalize_components(components):
     evidence-derived properties are re-rendered only on a component that carries evidence, which
     no unfolded internal component does.
     """
+    # Do not downgrade an entire inventory without a runtime baseline. Check this only after
+    # folding: an inlined repository can supply the document's first required package.
+    has_required = any(c.get('scope') == 'required' for c in components)
     for component in components:
+        if not has_required and component.get('scope') == 'optional':
+            component['scope'] = 'required'
         component.pop(PUBLISHER_KEY, None)
         component.pop(PUBLISHED_PACKAGE_KEY, None)
         evidence = component.pop(EVIDENCE_KEY, None)
@@ -1376,16 +1385,27 @@ def elem_as_bom_data(elem, other_externals_by_name, external_root, noisy=False,
 def analyze_3rdparty(external_root, sbom):
     stack = list(external_root.children)
     other_externals_by_name: dict[str, list[SElement]] = {}
+    declarations = []
+    dependencies = defaultdict(list)
     while stack:
         elem = stack.pop(0)
         other_externals_by_name.setdefault(clean_name(elem.name), []).append(elem)
+        for assoc in elem.incoming:
+            source = assoc.fromElement
+            if source is not external_root and not source.isDescendantOf(external_root):
+                declarations.append(assoc)
+            elif deptype_base(assoc.deptype) in PACKAGE_DEPENDENCY_DEPTYPES:
+                dependencies[source].append(assoc)
         stack += elem.children
+    dev_only = _development_only_packages(declarations, dependencies)
     stack = list(external_root.children)
     surviving_component_by_key = {}
     while stack:
         elem = stack.pop(0)
         for bom_component in elem_as_bom_data(elem, other_externals_by_name, external_root,
                                               omitted=sbom.omitted_non_concrete):
+            if elem in dev_only:
+                bom_component['scope'] = 'optional'
             key = dedup_key(bom_component['bom-ref'])
             if key not in surviving_component_by_key:
                 surviving_component_by_key[key] = bom_component
@@ -1754,6 +1774,41 @@ def _declared_within_reach(assoc, subtree_path):
     return False
 
 
+def _development_only_packages(declarations, dependencies, max_depth=None):
+    """Packages reachable from the code, but never by an entirely non-dev path.
+
+    Work on the associations admitted by this collection, before reducing them to bom-refs.
+    This retains the dev_ prefix, paths through unversioned elements, and the distinction
+    between two installations of the same package. The whole-model inventory can also contain
+    disconnected elements: absence of a path is not evidence of a development dependency.
+
+    Measure runtime reachability separately. The shortest path used for dependencyDepth can be
+    a development path, and a longer runtime route can reach the same package but run out of
+    depth before reaching its children.
+    """
+    def reachable(include_dev):
+        seen = set()
+        queue = deque()
+
+        def visit(assoc, depth):
+            target = assoc.toElement
+            if target in seen or (not include_dev and assoc.deptype.startswith('dev_')):
+                return
+            seen.add(target)
+            if target in dependencies and (max_depth is None or depth < max_depth):
+                queue.append((target, depth))
+
+        for assoc in declarations:
+            visit(assoc, 1)
+        while queue:
+            elem, depth = queue.popleft()
+            for assoc in dependencies[elem]:
+                visit(assoc, depth + 1)
+        return seen
+
+    return reachable(include_dev=True) - reachable(include_dev=False)
+
+
 def _collect_3rdparty_for_subtree(subtree_root, external_root, other_externals_by_name,
                                   transitive_externals=False, max_depth=None, omitted=None):
     """Collect the External dependencies of a subtree as BOM components.
@@ -1795,6 +1850,18 @@ def _collect_3rdparty_for_subtree(subtree_root, external_root, other_externals_b
     ref_by_element = {}
     edges = []
     seen_edges = set()
+    declarations = []
+    dependencies = defaultdict(list)
+
+    def finish():
+        dev_only = _development_only_packages(declarations, dependencies, max_depth)
+        if dev_only:
+            # Several model elements can share the surviving ref. All must be dev-only.
+            required_refs = {ref for elem, ref in ref_by_element.items() if elem not in dev_only}
+            for component in components:
+                if component['bom-ref'] not in required_refs:
+                    component['scope'] = 'optional'
+        return components, edges, direct_refs
 
     def emit(elem, depth):
         """Describe an external once, and report the bom-ref under which it is known here."""
@@ -1841,6 +1908,7 @@ def _collect_3rdparty_for_subtree(subtree_root, external_root, other_externals_b
         for assoc in elem.outgoing:
             target = assoc.toElement
             if is_external(target):
+                declarations.append(assoc)
                 ref = emit(target, 1)
                 if ref is not None and ref not in seen_direct_refs:
                     seen_direct_refs.add(ref)
@@ -1853,7 +1921,7 @@ def _collect_3rdparty_for_subtree(subtree_root, external_root, other_externals_b
         stack += elem.children
 
     if not transitive_externals:
-        return components, edges, direct_refs
+        return finish()
 
     # Breadth-first, so the depth first recorded for a package is the shortest route to it — the
     # same first-wins rule deduplication uses, and what keeps a cycle from deepening forever.
@@ -1884,6 +1952,7 @@ def _collect_3rdparty_for_subtree(subtree_root, external_root, other_externals_b
             if not is_external(target):
                 continue
             followed_any = True
+            dependencies[elem].append(assoc)
             target_ref = emit(target, depth + 1)
             from_ref = ref_by_element.get(elem)
             # An edge is recorded even when its target was already reached by a shorter route:
@@ -1901,7 +1970,7 @@ def _collect_3rdparty_for_subtree(subtree_root, external_root, other_externals_b
 
     _report_unrecognized_package_edges(subtree_path, followed_any, skipped_deptypes,
                                        skipped_edges)
-    return components, edges, direct_refs
+    return finish()
 
 
 def _report_unrecognized_package_edges(subtree_path, followed_any, skipped_deptypes,

@@ -283,6 +283,24 @@ The same selection is available on `generate_from_sgraph`, `generate_multi_from_
 `generate_for_element_from_sgraph` as a `spec_version` keyword. 1.3 is deliberately not offered:
 it is permissive where the later schemas are strict, so conformance to it could not be checked.
 
+### Development dependencies
+
+The `scope` of a third-party package is `optional` when every path to it contains a
+development declaration (a dependency type starting with `dev_`, such as `dev_packagejson`
+or `dev_packagelock`). This assumes development dependencies are absent from the runtime
+installation. The model records declarations, not the contents of a running process.
+
+An ordinary dependency of a development tool inherits its optional scope. Any path without
+a development declaration makes a package `required`, even if that path is longer or comes
+from another repository inlined with `--transitive`. The reported `dependencyDepth` still
+uses the shortest path of either kind.
+
+Scope is local to the document. A per-element export considers only the edges admitted by
+the selected subtree, closure options and depth limit. The whole-model export considers all
+declarations and recognized package dependencies. Packages with no known path stay `required`.
+If no package would remain required, the document keeps the conservative `required` default
+for all of them. Scope changes neither the package list nor the dependency edges.
+
 ### The transitive dependency closure
 
 By default a document lists the 3rd-party packages the analyzed code itself declares. A package
@@ -314,9 +332,8 @@ level.
 - Only edges that mean *package depends on package* are followed (the manifest and lockfile
   deptypes). Code-level edges between externals are not: they describe how code is written, not
   what a manifest declares, and following them would list packages the project never depends on.
-- A development-section declaration is followed exactly like a production one. Whether such a
-  package should be scoped differently in the document is a separate question this option does
-  not answer.
+- A development-section declaration is followed exactly like a production one. It affects
+  [scope](#development-dependencies), not membership.
 - The option is **inert on a model that holds no package-to-package edges the converter
   recognises**: the components are the same, only the depth property is added. What a document
   contains depends on what the analyzers stored, not on the flag alone. The recognised deptypes

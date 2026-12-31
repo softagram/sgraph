@@ -663,9 +663,8 @@ def test_a_finding_under_a_versioned_external_is_never_a_component():
 def test_a_dev_prefixed_deptype_traverses_exactly_like_its_base():
     """dev_packagelock is a packagelock edge declared in a development section.
 
-    Scope handling — whether a development-only package should be marked 'optional' in the BOM
-    — is a separate concern and deliberately not decided here. This pins only that the reserved
-    prefix does not make the edge invisible to the closure.
+    Scope is covered in test_sbom_development_scope.py. This pins only that the reserved prefix
+    does not make the edge invisible to the closure.
     """
     model = npm_chain_model(2, deptype='dev_packagelock')
     result = generate_multi_from_sgraph(model, level=2, transitive_externals=True)
