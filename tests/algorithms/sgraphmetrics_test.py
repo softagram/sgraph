@@ -30,6 +30,19 @@ def test_calculate_model_stats():
     assert nodesCount == 13
 
 
+def test_global_density_counts_both_endpoints_once():
+    graph = SGraph.parse_deps_lines(['/a:/b:use'])
+    result = SGraphMetrics().calculate_association_density(graph, '/', 1)
+    assert result == (0.5, 1, 2)
+
+
+def test_global_density_matches_the_only_subtree_at_each_level():
+    graph = SGraph.parse_deps_lines(['/p/a:/p/b:use'])
+    density = SGraphMetrics().calculate_association_density
+    for level in (1, 2, 3):
+        assert density(graph, '/', level) == density(graph, '/p', level)
+
+
 def test_calculate_association_density():
     g = get_model()
     density, assocs, _ = SGraphMetrics().calculate_association_density(g, '/root', 1)

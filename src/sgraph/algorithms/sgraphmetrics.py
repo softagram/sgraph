@@ -29,8 +29,6 @@ class SGraphMetrics:
             # "global" situation
             e = graph.rootNode
             traverse_until(e, 0, detail_level)
-            for c in e.children:
-                traverse_until(c, 1, detail_level)
         else:
             e = graph.findElementFromPath(elempath)
             if e is not None:
